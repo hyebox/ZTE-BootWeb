@@ -859,7 +859,7 @@ int nand_block_is_bad(uint32_t block)
 		if (denali_hw_read_bad_marker(block * NAND_PAGES_PER_BLK + page,
 					      marker) != 0)
 			return 1;
-		if (marker[0] != 0xffU || marker[1] != 0xffU)
+		if (marker[0] != 0xffU)
 			return 1;
 	}
 	return 0;
