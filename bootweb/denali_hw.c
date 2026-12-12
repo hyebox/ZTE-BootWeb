@@ -155,6 +155,8 @@ int denali_hw_probe(struct denali_hw_info *info)
     bprintf("[Denali] page=%u spare=%u pages/block=%u spare-skip=%u bank=%u\n",
             info->main_area_size, info->spare_area_size,
             info->pages_per_block, info->spare_skip_bytes, info->bank);
+    bprintf("[Denali] ECC_ENABLE=0x%08x ECC_CORRECTION=0x%08x DATA_BLOCK_SIZE=%u NUM_DATA_BLOCKS=%u\\n",
+            ecc_enable, ecc_correction, ecc_step, ecc_blocks);
 
     /*
      * Do not reset the controller or rewrite timing/ECC/WRITE_PROTECT here.
