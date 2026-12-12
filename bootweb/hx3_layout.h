@@ -7,8 +7,8 @@
  *
  * Safety policy:
  *   - mtd0 (U-Boot executable): NEVER writable by BootWeb.
- *   - mtd1 (parameter tags): only a future, format-aware boot-flag API may
- *     update a validated field. Generic erase/program is forbidden.
+ *   - mtd1 (parameter tags): no generic erase/program. A future dedicated
+ *     updater may touch only a validated U-Boot environment/boot field.
  *   - All other partitions default to protected until a target-specific
  *     image format and update procedure have been explicitly implemented.
  */
@@ -26,6 +26,25 @@
 #define HX3_NAND_TOTAL_BLOCKS     2048U
 
 #define HX3_MTD_COUNT             14U
+
+/*
+ * Original port author's U-Boot environment layout, confirmed by the user:
+ * offsets below are relative to the beginning of mtd1 (parameter tags).
+ *
+ * mtd1-relative: [0x000c0000, 0x00100000), size 0x40000 (256 KiB).
+ * NAND physical: [0x002c0000, 0x00300000).
+ *
+ * This is a reserved layout declaration, NOT proof that a valid environment
+ * currently exists there. Earlier device inspection saw erased bytes at
+ * mtd1+0x000c0000. Do not initialize or overwrite it until the actual U-Boot
+ * environment format, CRC, redundancy and NAND/OOB handling are verified.
+ */
+#define HX3_UBOOT_ENV_MTD             1U
+#define HX3_UBOOT_ENV_OFFSET_MTD1     0x000c0000U
+#define HX3_UBOOT_ENV_SIZE            0x00040000U
+#define HX3_UBOOT_ENV_END_MTD1        0x00100000U
+#define HX3_UBOOT_ENV_PHYS_OFFSET     0x002c0000U
+#define HX3_UBOOT_ENV_PHYS_END        0x00300000U
 
 enum hx3_partition_id {
     HX3_MTD_UBOOT = 0,
@@ -88,6 +107,18 @@ static inline int hx3_partition_contains(unsigned int id,
     if (offset > p->size || length > p->size - offset)
         return 0;
     return 1;
+}
+
+/*
+ * Check a range expressed as an mtd1-relative offset. This helper only
+ * identifies the reserved environment window; it does not authorize I/O.
+ */
+static inline int hx3_uboot_env_contains(uint32_t offset, uint32_t length)
+{
+    if (length == 0U || offset < HX3_UBOOT_ENV_OFFSET_MTD1 ||
+        offset > HX3_UBOOT_ENV_END_MTD1)
+        return 0;
+    return length <= HX3_UBOOT_ENV_END_MTD1 - offset;
 }
 
 /*
