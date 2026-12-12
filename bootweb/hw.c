@@ -862,8 +862,21 @@ int nand_init(uint8_t id_out[4])
  */
 int nand_block_is_bad(uint32_t block)
 {
-	(void)block;
-	return 1;
+	uint8_t marker[2];
+	uint32_t page;
+
+	if (block >= NAND_TOTAL_BLOCKS)
+		return 1;
+
+	/* SLC factory BBM is checked in the first two pages, OOB bytes 0..1. */
+	for (page = 0; page < 2U; page++) {
+		if (denali_hw_read_bad_marker(block * NAND_PAGES_PER_BLK + page,
+					      marker) != 0)
+			return 1;
+		if (marker[0] != 0xffU || marker[1] != 0xffU)
+			return 1;
+	}
+	return 0;
 }
 
 int nand_read_page(uint32_t block, uint32_t page, uint8_t *buf)
