@@ -23,7 +23,11 @@ int bootweb_main(int argc, char *const argv[])
 	gpio_init();
 
 	if (nand_init(nand_id) != 0) {
-		bprintf("[BootWeb] SPI-NAND init failed!\n");
+		#ifdef CONFIG_HX3_4SPRO
+		bprintf("[BootWeb] Denali NAND init failed!\\n");
+#else
+		bprintf("[BootWeb] SPI-NAND init failed!\\n");
+#endif
 		return -1;
 	}
 
