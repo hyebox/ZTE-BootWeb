@@ -8,6 +8,7 @@ on:
       - "bootweb/denali_hw.c"
       - "bootweb/denali_hw.h"
       - "bootweb/hw.h"
+      - "bootweb/hx3_layout.h"
       - ".github/workflows/hx3-denali-check.yml"
   workflow_dispatch:
 
@@ -32,3 +33,22 @@ jobs:
             -mstrict-align -mgeneral-regs-only -ffixed-x18 \
             -Wall -Wextra -Werror \
             -c denali_hw.c -o denali_hw.o
+
+      - name: Compile HX3 layout bounds checks
+        working-directory: bootweb
+        run: |
+          cat > hx3_layout_check.c <<'EOF'
+          #include "hx3_layout.h"
+          int hx3_layout_compile_check(void)
+          {
+              return hx3_uboot_env_contains(HX3_UBOOT_ENV_OFFSET_MTD1,
+                                             HX3_UBOOT_ENV_SIZE) &&
+                     hx3_partition_contains(HX3_MTD_PARAMETER_TAGS,
+                                            HX3_UBOOT_ENV_OFFSET_MTD1,
+                                            HX3_UBOOT_ENV_SIZE);
+          }
+          EOF
+          aarch64-linux-gnu-gcc \
+            -std=gnu11 -Os -ffreestanding -fno-builtin \
+            -Wall -Wextra -Werror \
+            -c hx3_layout_check.c -o hx3_layout_check.o
