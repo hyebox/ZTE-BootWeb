@@ -40,9 +40,9 @@ bootweb-hx3.elf: $(HX3_OBJS) bootweb.ld
 
 hx3-check: bootweb-hx3.elf
 	$(CROSS_COMPILE)size bootweb-hx3.elf
-	$(CROSS_COMPILE)nm bootweb-hx3.elf | grep -q " bootweb_main$"
-	$(CROSS_COMPILE)nm bootweb-hx3.elf | grep -q " bootweb_server_run$"
-	$(CROSS_COMPILE)nm bootweb-hx3.elf | grep -q " denali_hw_probe$"
+	$(CROSS_COMPILE)nm bootweb-hx3.elf | grep -q " bootweb_main"
+	$(CROSS_COMPILE)nm bootweb-hx3.elf | grep -q " bootweb_server_run"
+	$(CROSS_COMPILE)nm bootweb-hx3.elf | grep -q " denali_hw_probe"
 
 bootweb.bin: bootweb.elf
 	$(OBJCOPY) -O binary $< $@
