@@ -28,7 +28,7 @@ exactly 0x10000000 bytes.
 | mtd | Name | Policy |
 |---:|---|---|
 | 0 | u-boot | Never erase/program. U-Boot executable must remain untouched. |
-| 1 | parameter tags | Only a dedicated boot-flag field updater may write; no generic erase/program API. |
+| 1 | parameter tags | No generic erase/program. Only a format-aware updater for the reserved environment/boot field may eventually write. |
 | 2 | kernel0 | Firmware-handler-only. |
 | 3 | middleware | Preserve. |
 | 4 | usercfg | Preserve. |
@@ -42,17 +42,39 @@ exactly 0x10000000 bytes.
 | 12 | phoneapp1 | Preserve until its image format is understood. |
 | 13 | GN25L95_datas | Preserve calibration data. |
 
-The parameter-tags partition is intentionally not generally writable. Existing
+### U-Boot environment window inside mtd1
+
+The user confirmed the original port author's layout. The range
+`0x000C0000..0x00100000` is relative to the beginning of mtd1:
+
+- mtd1-relative offset: `0x000C0000`
+- size: `0x00040000` (256 KiB)
+- physical NAND range: `0x002C0000..0x00300000` (end exclusive)
+- intended variables: `bootcmd` and the `.flags=bootcmd:sr` protection entry.
+
+This reservation is represented by `HX3_UBOOT_ENV_*` constants and the
+`hx3_uboot_env_contains()` bounds helper. The helper is not an I/O
+authorization and no environment writer is implemented yet.
+
+Important discrepancy: earlier inspection of this device reported erased
+(0xff) contents at mtd1-relative `0x000c0000`. Therefore the author's
+layout identifies where the environment is intended to live, but does not
+prove a valid environment is currently present on this particular unit.
+Before any write, we must identify the actual U-Boot environment encoding,
+CRC, any redundant-copy scheme, environment size semantics, and NAND bad-block
+handling. Do not create a new environment or erase this window just because
+the reserved range is known.
+
+The parameter-tags partition is otherwise not generally writable. Existing
 device observations show ARM64 code at mtd1-relative offsets 0x10000 and
 0x20000, strings/data at 0x40000, and erased (all 0xff) contents at the
-inspected offsets 0x60000, 0x80000, 0xa0000, 0xc0000, 0xe0000, and 0x100000.
-The `TAGH0201` backup header has not yet been fully decoded into an on-flash
-record map. No boot-flag offset or checksum algorithm is confirmed.
+inspected offsets 0x60000, 0x80000, and 0xa0000. The 0xc0000 range is
+reserved for the environment according to the original author's layout, but
+was also observed erased in the inspected dump. The `TAGH0201` backup header
+has not yet been fully decoded into an on-flash record map.
 
-Therefore the boot-flag writer is NOT implemented. It must first identify the
-actual record structure, validate its length/version/checksum, and prove the
-target field. It must then update only that field while preserving all
-unrelated bytes. Never erase all of mtd1 to change a boot flag.
+Never erase all of mtd1 to change a boot flag. mtd0 is permanently excluded
+from every BootWeb write path.
 
 ## Denali backend progress
 
@@ -74,8 +96,9 @@ unrelated bytes. Never erase all of mtd1 to change a boot flag.
    independently before adding any destructive operation.
 3. Implement bad-block discovery and raw OOB access; fail closed on uncertain
    ECC/status results.
-4. Add a format-aware parameter-tag boot-flag updater only after the on-flash
-   record and checksum are proven.
+4. Decode and validate the U-Boot environment format in the reserved mtd1
+   window. Only then add a dedicated environment-field updater for
+   `bootcmd` and its `.flags=bootcmd:sr` guard.
 5. Add separately validated kernel0/kernel1 firmware handlers and an explicit
    slot-selection sequence. Never write mtd0.
 6. Wire the HX3 target into a separate build and link layout only after the
