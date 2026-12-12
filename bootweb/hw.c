@@ -883,7 +883,7 @@ int nand_read_page(uint32_t block, uint32_t page, uint8_t *buf)
 {
 	if (block >= NAND_TOTAL_BLOCKS || page >= NAND_PAGES_PER_BLK)
 		return -1;
-	return denali_hw_read_page(block * HX3_NAND_PAGES_PER_BLOCK + page, buf);
+	return denali_hw_read_page(block * NAND_PAGES_PER_BLK + page, buf);
 }
 
 /* No erase/program operation is enabled until OOB, ECC and BBM are proven. */
