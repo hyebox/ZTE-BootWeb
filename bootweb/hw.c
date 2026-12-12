@@ -868,7 +868,7 @@ int nand_block_is_bad(uint32_t block)
 
 int nand_read_page(uint32_t block, uint32_t page, uint8_t *buf)
 {
-	if (block >= HX3_NAND_TOTAL_BLOCKS || page >= HX3_NAND_PAGES_PER_BLOCK)
+	if (block >= NAND_TOTAL_BLOCKS || page >= NAND_PAGES_PER_BLK)
 		return -1;
 	return denali_hw_read_page(block * HX3_NAND_PAGES_PER_BLOCK + page, buf);
 }
