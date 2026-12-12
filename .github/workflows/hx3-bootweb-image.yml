@@ -24,6 +24,7 @@ jobs:
           make clean
           make bootweb.elf CROSS_COMPILE=aarch64-linux-gnu-
           aarch64-linux-gnu-size bootweb.elf
+          make hx3-check CROSS_COMPILE=aarch64-linux-gnu-
           aarch64-linux-gnu-nm -S --size-sort bootweb.elf | tail -n 25
       - name: Verify original application components are linked
         working-directory: bootweb
@@ -33,3 +34,6 @@ jobs:
           aarch64-linux-gnu-nm bootweb.elf | grep -q " mtd8_load_fit_to_ram$"
           aarch64-linux-gnu-nm bootweb.elf | grep -q " mtd8_flash_image$"
           aarch64-linux-gnu-nm bootweb.elf | grep -q " bootweb_self_update$"
+          aarch64-linux-gnu-nm bootweb-hx3.elf | grep -q " bootweb_main$"
+          aarch64-linux-gnu-nm bootweb-hx3.elf | grep -q " bootweb_server_run$"
+          aarch64-linux-gnu-nm bootweb-hx3.elf | grep -q " denali_hw_probe$"
