@@ -37,3 +37,13 @@ jobs:
           aarch64-linux-gnu-nm bootweb-hx3.elf | grep -q " bootweb_main$"
           aarch64-linux-gnu-nm bootweb-hx3.elf | grep -q " bootweb_server_run$"
           aarch64-linux-gnu-nm bootweb-hx3.elf | grep -q " denali_hw_probe$"
+      - name: Package explicitly read-only HX3 RAM-test uImage
+        working-directory: bootweb
+        run: make hx3-ramtest CROSS_COMPILE=aarch64-linux-gnu-
+      - name: Upload HX3 RAM-test image (not for NAND flashing)
+        uses: actions/upload-artifact@v4
+        with:
+          name: hx3-4spro-bootweb-ramtest-uImage
+          path: bootweb/bootweb-hx3-ramtest.uImage
+          if-no-files-found: error
+          retention-days: 7
