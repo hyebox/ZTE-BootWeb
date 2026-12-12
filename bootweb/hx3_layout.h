@@ -80,7 +80,6 @@ static const struct hx3_partition hx3_partitions[HX3_MTD_COUNT] = {
 static inline int hx3_partition_contains(unsigned int id,
                                          uint32_t offset, uint32_t length)
 {
-    uint32_t end;
     const struct hx3_partition *p;
 
     if (id >= HX3_MTD_COUNT || length == 0U)
@@ -88,16 +87,14 @@ static inline int hx3_partition_contains(unsigned int id,
     p = &hx3_partitions[id];
     if (offset > p->size || length > p->size - offset)
         return 0;
-    end = offset + length;
-    return end <= p->size;
+    return 1;
 }
 
 /*
- * This is deliberately not a generic "is writable" predicate. Parameter
- * tags require a record parser + checksum-preserving field updater, and
- * kernel slots require a validated target-specific image handler.
+ * A generic page writer must never use this predicate as authorization.
+ * Kernel slots can only be written by their explicit image handlers.
  */
-static inline int hx3_generic_write_allowed(unsigned int id)
+static inline int hx3_requires_firmware_handler(unsigned int id)
 {
     return id < HX3_MTD_COUNT &&
            hx3_partitions[id].policy == HX3_WRITE_FIRMWARE_HANDLER_ONLY;
