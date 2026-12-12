@@ -39,7 +39,7 @@
 #define GPIO_LED_WAN		51
 #define GPIO_LED_WLAN		49
 
-/* SPI-NAND geometry (256 MiB, 2K page, 64 pages/block = 128 KiB) */
+/* NAND geometry (256 MiB, 2K page, 64 pages/block = 128 KiB). */
 #define NAND_PAGE_SIZE		2048U
 #define NAND_OOB_SIZE		64U
 #define NAND_PAGES_PER_BLK	64U
