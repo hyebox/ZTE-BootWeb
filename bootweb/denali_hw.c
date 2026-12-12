@@ -208,7 +208,7 @@ int denali_hw_read_page(uint32_t page, uint8_t data[DENALI_PAGE_BYTES])
     denali_cmd(NAND_CMD_READSTART);
 
     if (denali_wait_status(DENALI_INTR_INT_ACT, &ready_status) != 0) {
-        bprintf("[Denali] read-ready timeout page=%u irq=0x%08x\\n", page, ready_status);
+        bprintf("[Denali] read-ready timeout page=%u irq=0x%08x\n", page, ready_status);
         return -1;
     }
 
@@ -222,7 +222,7 @@ int denali_hw_read_page(uint32_t page, uint8_t data[DENALI_PAGE_BYTES])
     }
 
     if (denali_wait_status(DENALI_INTR_PAGE_XFER_INC, &xfer_status) != 0) {
-        bprintf("[Denali] page-transfer timeout page=%u irq=0x%08x\\n",
+        bprintf("[Denali] page-transfer timeout page=%u irq=0x%08x\n",
                 page, xfer_status);
         return -1;
     }
@@ -240,14 +240,14 @@ int denali_hw_read_page(uint32_t page, uint8_t data[DENALI_PAGE_BYTES])
      */
     ecc_cor = denali_reg_read(DENALI_ECC_COR_INFO0) & 0xffU;
     if (ecc_cor & DENALI_ECC_COR_INFO_UNCOR_ERR) {
-        bprintf("[Denali] uncorrectable ECC page=%u ECC_COR_INFO=0x%02x irq=0x%08x\\n",
+        bprintf("[Denali] uncorrectable ECC page=%u ECC_COR_INFO=0x%02x irq=0x%08x\n",
                 page, ecc_cor, ready_status | xfer_status);
         return -2;
     }
 
     max_errors = ecc_cor & DENALI_ECC_COR_INFO_MAX_ERRORS;
     if (max_errors)
-        bprintf("[Denali] corrected page=%u max_bitflips=%u\\n", page, max_errors);
+        bprintf("[Denali] corrected page=%u max_bitflips=%u\n", page, max_errors);
 
     return 0;
 }
