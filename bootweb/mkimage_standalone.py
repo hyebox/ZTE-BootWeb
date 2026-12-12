@@ -23,7 +23,7 @@ def main():
     addr = int(addr_s, 16)
     data = open(in_path, "rb").read()
     dcrc = zlib.crc32(data) & 0xFFFFFFFF
-    name = b"F7610U BootWeb".ljust(32, b"\x00")[:32]
+    name = name.ljust(32, b"\x00")
     hdr_wo_hcrc = struct.pack(
         ">IIIIIIIBBBB32s",
         IH_MAGIC,
