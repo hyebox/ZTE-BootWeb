@@ -1,0 +1,55 @@
+name: HX3-4sPro BootWeb standalone image
+
+on:
+  push:
+    branches:
+      - hx3-4spro-denali
+    paths:
+      - "bootweb/hx3_main.c"
+      - "bootweb/hx3_bootweb.ld"
+      - "bootweb/mkimage_hx3.py"
+      - "bootweb/start.S"
+      - "bootweb/hw.c"
+      - "bootweb/hw.h"
+      - "bootweb/denali_hw.c"
+      - "bootweb/denali_hw.h"
+      - ".github/workflows/hx3-bootweb-image.yml"
+  workflow_dispatch:
+
+jobs:
+  build-hx3-standalone:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install AArch64 toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu python3
+      - name: Compile HX3 standalone objects
+        working-directory: bootweb
+        run: |
+          CFLAGS="-std=gnu11 -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -mstrict-align -mgeneral-regs-only -ffixed-x18 -ffunction-sections -fdata-sections -Wall -Wextra -Werror"
+          aarch64-linux-gnu-gcc $CFLAGS -c start.S -o hx3_start.o
+          aarch64-linux-gnu-gcc $CFLAGS -c hw.c -o hx3_hw.o
+          aarch64-linux-gnu-gcc $CFLAGS -c denali_hw.c -o hx3_denali_hw.o
+          aarch64-linux-gnu-gcc $CFLAGS -c hx3_main.c -o hx3_main.o
+      - name: Link HX3 standalone ELF
+        working-directory: bootweb
+        run: |
+          aarch64-linux-gnu-gcc -nostdlib -static -Wl,--gc-sections -Wl,--build-id=none -T hx3_bootweb.ld \
+            hx3_start.o hx3_hw.o hx3_denali_hw.o hx3_main.o -o hx3_bootweb.elf
+          aarch64-linux-gnu-readelf -h hx3_bootweb.elf
+          aarch64-linux-gnu-nm -n hx3_bootweb.elf | grep -E ' _start$| bootweb_main$'
+      - name: Create U-Boot legacy standalone image
+        working-directory: bootweb
+        run: |
+          aarch64-linux-gnu-objcopy -O binary hx3_bootweb.elf hx3_bootweb.bin
+          python3 mkimage_hx3.py hx3_bootweb.bin bootweb-hx3-4spro.uImage
+          test "$(stat -c %s bootweb-hx3-4spro.uImage)" -gt 64
+          test "$(stat -c %s bootweb-hx3-4spro.uImage)" -lt 4194304
+      - name: Upload U-Boot image
+        uses: actions/upload-artifact@v4
+        with:
+          name: bootweb-hx3-4spro-uimage
+          path: bootweb/bootweb-hx3-4spro.uImage
+          if-no-files-found: error
