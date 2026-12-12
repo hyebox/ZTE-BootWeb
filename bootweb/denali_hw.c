@@ -125,6 +125,7 @@ static void denali_addr(uint8_t address)
 int denali_hw_probe(struct denali_hw_info *info)
 {
     uint32_t features;
+    uint32_t ecc_enable, ecc_correction, ecc_step, ecc_blocks;
 
     if (!info)
         return -1;
@@ -142,6 +143,10 @@ int denali_hw_probe(struct denali_hw_info *info)
     info->spare_area_size = denali_reg_read(DENALI_DEVICE_SPARE_AREA_SIZE) & 0xffffU;
     info->pages_per_block = denali_reg_read(DENALI_PAGES_PER_BLOCK) & 0xffffU;
     info->spare_skip_bytes = denali_reg_read(DENALI_SPARE_AREA_SKIP_BYTES) & 0x3fU;
+    ecc_enable = denali_reg_read(0x0e0U);
+    ecc_correction = denali_reg_read(0x1b0U);
+    ecc_step = denali_reg_read(0x6b0U);
+    ecc_blocks = denali_reg_read(0x6d0U);
     info->indexed = 1U;
     info->bank = 0U;
 
