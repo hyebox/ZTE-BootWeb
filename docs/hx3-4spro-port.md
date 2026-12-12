@@ -14,8 +14,8 @@ SPI-NAND board and must not be run on the HX3-4sPro.
 - DTB node: `/soc/nand@01080000`, compatible `denali,denali-nand-dt`.
 - Denali register window: `0x01000000`, size `0x80000`.
 - NAND host/data aperture: `0x01080000`, size `0x80000`.
-- IRQ: SPI 35. The bare-metal implementation will poll status and will not
-  depend on the Linux IRQ subsystem.
+- IRQ: SPI 35. The bare-metal backend polls status and does not depend on the
+  Linux IRQ subsystem.
 - Preserve the NAND timing registers initialized by the vendor boot chain;
   do not blindly reinitialize timing values.
 
@@ -42,34 +42,49 @@ exactly 0x10000000 bytes.
 | 12 | phoneapp1 | Preserve until its image format is understood. |
 | 13 | GN25L95_datas | Preserve calibration data. |
 
-The parameter-tags partition is intentionally not marked generally writable.
-The device's boot flag is to be changed by parsing the TAGH record, validating
-its structure/checksum, changing only the identified flag field, updating the
-required checksum, and preserving all unrelated bytes. The exact field offset
-and checksum algorithm must be established from the complete tag format before
-the writer is implemented. Never erase all of mtd1 to change a boot flag.
+The parameter-tags partition is intentionally not generally writable. Existing
+device observations show executable code and strings at some offsets inside
+mtd1, while several other inspected offsets were erased (all 0xff). The
+`TAGH0201` backup header has not yet been fully decoded into an on-flash
+record map. No boot-flag offset or checksum algorithm is confirmed.
+
+Therefore the boot-flag writer is NOT implemented. It must first identify the
+actual record structure, validate its length/version/checksum, and prove the
+target field. It must then update only that field while preserving all
+unrelated bytes. Never erase all of mtd1 to change a boot flag.
+
+## Denali backend progress
+
+- `bootweb/denali_hw.h` defines a separate target backend API.
+- `bootweb/denali_hw.c` implements indexed register access, a polled status
+  wait path, controller geometry inspection, NAND READID cycles, and a
+  2 KiB PIO page-read path.
+- The backend does not reset the controller, change NAND timings, change ECC
+  configuration, alter write protection, erase blocks, or program pages.
+- The PIO page transfer uses MAP01; command/address cycles use MAP11.
+- This code is not yet wired into the legacy `hw.c`, `main.c`, or
+  `ubi_flash.c`. It is a bring-up component, not a flashable BootWeb image.
 
 ## Implementation sequence
 
 1. Keep the F7610 SPI-NAND driver and F7610 partition/state logic out of the
    HX3 target build.
-2. Add the Denali indexed-register and PIO backend using the ZX279131 register
-   map. The Linux Denali driver is a reference for register semantics only;
-   Linux MTD/IRQ/DMA code cannot be linked into this standalone image.
-3. Implement read, bad-block discovery, erase, page program, and read-back
-   verification against the Denali backend. A failed read/status check must
-   fail closed.
-4. Add a format-aware parameter-tag boot-flag updater. It must never call the
-   generic partition erase/program path.
+2. Validate the new Denali read backend's compile and hardware bring-up
+   independently before adding any destructive operation.
+3. Implement bad-block discovery and raw OOB access; fail closed on uncertain
+   ECC/status results.
+4. Add a format-aware parameter-tag boot-flag updater only after the on-flash
+   record and checksum are proven.
 5. Add separately validated kernel0/kernel1 firmware handlers and an explicit
    slot-selection sequence. Never write mtd0.
-6. Wire the HX3 target into the build only after the Denali backend and
-   memory/linker layout are complete.
+6. Wire the HX3 target into a separate build and link layout only after the
+   Denali backend and memory/linker layout are complete.
 
 ## Current safety status
 
-`hx3_layout.h` is metadata and policy only; it does not perform NAND I/O.
-The current `hw.c`, `main.c`, and `ubi_flash.c` are still the legacy
-F7610-oriented implementation. In particular, the legacy hardware path uses
-SPIFC/SPI-NAND commands and must not be built or executed on the HX3-4sPro.
-No HX3 flashable image is produced by this change.
+`hx3_layout.h` is metadata and policy only. `denali_hw.c` currently provides
+a limited read/diagnostic path only. The current `hw.c`, `main.c`, and
+`ubi_flash.c` are still the legacy F7610-oriented implementation. In
+particular, the legacy hardware path uses SPIFC/SPI-NAND commands and must not
+be built or executed on the HX3-4sPro. No HX3 flashable image is produced by
+these commits.
