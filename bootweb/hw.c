@@ -819,25 +819,11 @@ const struct mtd_info_entry *get_mtd_table(uint32_t *count)
 #else /* CONFIG_HX3_4SPRO */
 
 #include "denali_hw.h"
-#define HX3_MTD_COUNT 14U
+#include "hx3_layout.h"
 
 /* HX3-4sPro physical MTD table, matching the observed /proc/mtd layout. */
-static const struct mtd_info_entry g_mtd_table_hx3[HX3_MTD_COUNT] = {
-	{ "u-boot",         0x00000000U, 0x00200000U },
-	{ "parameter tags", 0x00200000U, 0x00400000U },
-	{ "kernel0",        0x00600000U, 0x02000000U },
-	{ "middleware",     0x02600000U, 0x00400000U },
-	{ "usercfg",        0x02a00000U, 0x00800000U },
-	{ "kernel1",        0x03200000U, 0x02000000U },
-	{ "others",         0x05200000U, 0x00600000U },
-	{ "wlan",           0x05800000U, 0x00400000U },
-	{ "phoneapp",       0x05c00000U, 0x00200000U },
-	{ "osgi",           0x05e00000U, 0x01e00000U },
-	{ "plugin_data",    0x07c00000U, 0x06300000U },
-	{ "osgi1",          0x0df00000U, 0x01e00000U },
-	{ "phoneapp1",      0x0fd00000U, 0x00200000U },
-	{ "GN25L95_datas",  0x0ff00000U, 0x00100000U },
-};
+static struct mtd_info_entry g_mtd_table_hx3[HX3_MTD_COUNT];
+static uint8_t g_mtd_table_hx3_ready;
 
 int nand_init(uint8_t id_out[4])
 {
@@ -914,6 +900,17 @@ const char *hw_get_model_name(void)
 
 const struct mtd_info_entry *get_mtd_table(uint32_t *count)
 {
+	uint32_t i;
+
+	if (!g_mtd_table_hx3_ready) {
+		for (i = 0; i < HX3_MTD_COUNT; i++) {
+			g_mtd_table_hx3[i].name = hx3_partitions[i].name;
+			g_mtd_table_hx3[i].offset = hx3_partitions[i].offset;
+			g_mtd_table_hx3[i].size = hx3_partitions[i].size;
+		}
+		g_mtd_table_hx3_ready = 1U;
+	}
+
 	if (count)
 		*count = HX3_MTD_COUNT;
 	return g_mtd_table_hx3;
