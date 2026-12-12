@@ -12,6 +12,12 @@ LDFLAGS := -nostdlib -static -Wl,--no-warn-rwx-segments -T bootweb.ld
 SRCS_C := hw.c ubi_flash.c eth_httpd.c main.c
 OBJS := start.o $(SRCS_C:.c=.o)
 
+# HX3 target keeps the original BootWeb application and swaps only the NAND
+# backend. Destructive NAND operations remain fail-closed in this stage.
+HX3_CFLAGS := $(CFLAGS) -DCONFIG_HX3_4SPRO
+HX3_SRCS_C := hw.c ubi_flash.c eth_httpd.c main.c denali_hw.c
+HX3_OBJS := start.hx3.o $(HX3_SRCS_C:.c=.hx3.o)
+
 all: bootweb.uImage ctl/zx_bootweb_ctl ctl/zx_bootweb_ctl_ponwrt
 
 %.o: %.c hw.h webui.h
@@ -22,6 +28,21 @@ start.o: start.S
 
 bootweb.elf: $(OBJS) bootweb.ld
 	$(CC) $(CFLAGS) $(OBJS) $(LDFLAGS) -o $@
+
+%.hx3.o: %.c hw.h webui.h
+	$(CC) $(HX3_CFLAGS) -c $< -o $@
+
+start.hx3.o: start.S
+	$(CC) $(HX3_CFLAGS) -c $< -o $@
+
+bootweb-hx3.elf: $(HX3_OBJS) bootweb.ld
+	$(CC) $(HX3_CFLAGS) $(HX3_OBJS) $(LDFLAGS) -o $@
+
+hx3-check: bootweb-hx3.elf
+	$(CROSS_COMPILE)size bootweb-hx3.elf
+	$(CROSS_COMPILE)nm bootweb-hx3.elf | grep -q " bootweb_main$"
+	$(CROSS_COMPILE)nm bootweb-hx3.elf | grep -q " bootweb_server_run$"
+	$(CROSS_COMPILE)nm bootweb-hx3.elf | grep -q " denali_hw_probe$"
 
 bootweb.bin: bootweb.elf
 	$(OBJCOPY) -O binary $< $@
@@ -38,4 +59,4 @@ ctl/zx_bootweb_ctl_ponwrt: ctl/zx_bootweb_ctl.c
 clean:
 	rm -f *.o *.elf *.bin bootweb.uImage ctl/zx_bootweb_ctl ctl/zx_bootweb_ctl_ponwrt
 
-.PHONY: all clean
+.PHONY: all clean hx3-check
