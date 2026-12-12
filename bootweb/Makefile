@@ -44,6 +44,16 @@ hx3-check: bootweb-hx3.elf
 	$(CROSS_COMPILE)nm bootweb-hx3.elf | grep -q " bootweb_server_run"
 	$(CROSS_COMPILE)nm bootweb-hx3.elf | grep -q " denali_hw_probe"
 
+bootweb-hx3.bin: bootweb-hx3.elf
+	$(OBJCOPY) -O binary $< $@
+
+bootweb-hx3-ramtest.uImage: bootweb-hx3.bin mkimage_standalone.py
+	python3 mkimage_standalone.py $< $@ 0x8f000000 "HX3-4sPro RAM test"
+
+hx3-ramtest: bootweb-hx3-ramtest.uImage
+	sha256sum bootweb-hx3-ramtest.uImage
+	ls -lh bootweb-hx3-ramtest.uImage
+
 bootweb.bin: bootweb.elf
 	$(OBJCOPY) -O binary $< $@
 
@@ -59,4 +69,4 @@ ctl/zx_bootweb_ctl_ponwrt: ctl/zx_bootweb_ctl.c
 clean:
 	rm -f *.o *.elf *.bin bootweb.uImage ctl/zx_bootweb_ctl ctl/zx_bootweb_ctl_ponwrt
 
-.PHONY: all clean hx3-check
+.PHONY: all clean hx3-check hx3-ramtest
