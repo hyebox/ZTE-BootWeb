@@ -76,39 +76,47 @@ has not yet been fully decoded into an on-flash record map.
 Never erase all of mtd1 to change a boot flag. mtd0 is permanently excluded
 from every BootWeb write path.
 
-## Denali backend progress
+## Denali backend and original BootWeb integration
 
-- `bootweb/denali_hw.h` defines a separate target backend API.
-- `bootweb/denali_hw.c` implements indexed register access, a polled status
-  wait path, controller geometry inspection, NAND READID cycles, and a
-  2 KiB PIO page-read path.
-- The backend does not reset the controller, change NAND timings, change ECC
-  configuration, alter write protection, erase blocks, or program pages.
-- The PIO page transfer uses MAP01; command/address cycles use MAP11.
-- This code is not yet wired into the legacy `hw.c`, `main.c`, or
-  `ubi_flash.c`. It is a bring-up component, not a flashable BootWeb image.
+- The original application body is retained: `main.c`, `eth_httpd.c`,
+  `webui.h`, and the UBI/FIT management source remain in the HX3 build.
+  The network server and WebUI have not been rewritten.
+- `hw.c` has a separate `CONFIG_HX3_4SPRO` branch. The original F7610
+  SPIFC/SPI-NAND implementation remains available in the non-HX3 build.
+- The HX3 branch uses the observed 14-entry `/proc/mtd` map from
+  `hx3_layout.h`; the layout header is the single source of partition
+  names, offsets and sizes.
+- `denali_hw.c` implements indexed register access, polled status waits,
+  READID, 2 KiB PIO reads, the ZX279131 `ECC_COR_INFO` summary and the
+  two-byte OOB BBM read sequence. It follows the register/column conventions
+  in the HX3 bring-up Denali driver.
+- The probe logs the inherited ECC registers and geometry. It does not reset
+  the controller or rewrite timing, ECC, write-protect or clock registers.
+- The HX3 NAND API currently supports read-only page access and factory
+  bad-block marker checks. Erase/program always return failure.
 
-## Implementation sequence
+## HX3 build verification
 
-1. Keep the F7610 SPI-NAND driver and F7610 partition/state logic out of the
-   HX3 target build.
-2. Validate the new Denali read backend's compile and hardware bring-up
-   independently before adding any destructive operation.
-3. Implement bad-block discovery and raw OOB access; fail closed on uncertain
-   ECC/status results.
-4. Decode and validate the U-Boot environment format in the reserved mtd1
-   window. Only then add a dedicated environment-field updater for
-   `bootcmd` and its `.flags=bootcmd:sr` guard.
-5. Add separately validated kernel0/kernel1 firmware handlers and an explicit
-   slot-selection sequence. Never write mtd0.
-6. Wire the HX3 target into a separate build and link layout only after the
-   Denali backend and memory/linker layout are complete.
+The separate `make hx3-check` target compiles the original BootWeb sources
+with `CONFIG_HX3_4SPRO`, adds `denali_hw.c`, and links
+`bootweb-hx3.elf`. GitHub Actions has successfully linked the original
+WebUI/server and the HX3 Denali backend together. This is a compile/link
+check only; the Denali page/OOB sequences still require UART testing on the
+actual board before the ELF can be packaged for RAM boot.
 
 ## Current safety status
 
-`hx3_layout.h` is metadata and policy only. `denali_hw.c` currently provides
-a limited read/diagnostic path only. The current `hw.c`, `main.c`, and
-`ubi_flash.c` are still the legacy F7610-oriented implementation. In
-particular, the legacy hardware path uses SPIFC/SPI-NAND commands and must not
-be built or executed on the HX3-4sPro. No HX3 flashable image is produced by
-these commits.
+- `mtd0` is never writable.
+- `mtd1` parameter tags and its reserved environment window are never
+  modified; `uboot_env_ensure_order()` is disabled for HX3.
+- Legacy F7610 state storage and its old physical offsets are disabled.
+- The legacy 1612-block UBI scanner does not run on HX3. UBI rebuild,
+  FIT loading/flashing and BootWeb self-update return a clear failure until
+  the real HX3 firmware/slot layout is identified.
+- Kernel0/kernel1 remain firmware-handler-only in the metadata; no handler
+  currently writes either slot. Calibration and data partitions remain
+  protected.
+- No HX3 flashable image is produced yet. Do not flash or boot an artifact
+  until the first hardware RAM-boot test validates UART, Denali ID, ECC
+  register values, page reads, OOB BBM reads, and the unchanged Ethernet
+  server path.
