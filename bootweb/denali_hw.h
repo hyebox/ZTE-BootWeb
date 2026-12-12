@@ -7,7 +7,7 @@
 
 /*
  * ZX279131 Denali rev 5.x, indexed addressing, PIO, bank 0.
- * The API currently exposes diagnostics and page reads only.
+ * The API exposes diagnostics, corrected main-page reads and OOB BBM marker reads.
  * No timing, reset, ECC, write-protect, or NAND write registers are changed.
  */
 struct denali_hw_info {
