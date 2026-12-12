@@ -10,6 +10,8 @@
 #include "hw.h"
 #include "denali_hw.h"
 
+static uint32_t g_bootm_magic_once = 0x4f4e4345U;
+
 int bootweb_main(int argc, char *const argv[])
 {
     struct denali_hw_info info;
@@ -18,6 +20,11 @@ int bootweb_main(int argc, char *const argv[])
 
     (void)argc;
     (void)argv;
+
+    /* U-Boot 2016.01 invokes standalone images once as FAKE_GO, then GO. */
+    if (g_bootm_magic_once != 0x4f4e4345U)
+        return 0;
+    g_bootm_magic_once = 0U;
 
     timer_init();
     bprintf("\n\n[HX3-BootWeb] ZX279131 standalone image started\n");
