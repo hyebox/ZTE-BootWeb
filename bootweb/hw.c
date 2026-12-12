@@ -455,6 +455,7 @@ void sha1_sum(const void *data, size_t len, uint8_t out[20])
 		be32_w(out + i * 4U, state[i]);
 }
 
+#ifndef CONFIG_HX3_4SPRO
 /* ---------- SPIFC + SPI-NAND ---------- */
 #define SPIFC_START		(SPIFC_BASE + 0x04U)
 #define SPIFC_ENABLE		(SPIFC_BASE + 0x08U)
@@ -814,6 +815,98 @@ const struct mtd_info_entry *get_mtd_table(uint32_t *count)
 		*count = 13U;
 	return g_mtd_table_f7610u;
 }
+
+#else /* CONFIG_HX3_4SPRO */
+
+#include "denali_hw.h"
+#include "hx3_layout.h"
+
+/* HX3-4sPro physical MTD table, matching the observed /proc/mtd layout. */
+static const struct mtd_info_entry g_mtd_table_hx3[HX3_MTD_COUNT] = {
+	{ "u-boot",         0x00000000U, 0x00200000U },
+	{ "parameter tags", 0x00200000U, 0x00400000U },
+	{ "kernel0",        0x00600000U, 0x02000000U },
+	{ "middleware",     0x02600000U, 0x00400000U },
+	{ "usercfg",        0x02a00000U, 0x00800000U },
+	{ "kernel1",        0x03200000U, 0x02000000U },
+	{ "others",         0x05200000U, 0x00600000U },
+	{ "wlan",           0x05800000U, 0x00400000U },
+	{ "phoneapp",       0x05c00000U, 0x00200000U },
+	{ "osgi",           0x05e00000U, 0x01e00000U },
+	{ "plugin_data",    0x07c00000U, 0x06300000U },
+	{ "osgi1",          0x0df00000U, 0x01e00000U },
+	{ "phoneapp1",      0x0fd00000U, 0x00200000U },
+	{ "GN25L95_datas",  0x0ff00000U, 0x00100000U },
+};
+
+int nand_init(uint8_t id_out[4])
+{
+	struct denali_hw_info info;
+	uint8_t id[8];
+
+	if (!id_out || denali_hw_probe(&info) != 0)
+		return -1;
+	if (denali_hw_read_id(id) != 0)
+		return -1;
+	bw_memcpy(id_out, id, 4);
+	bprintf("[NAND] HX3 Denali ready: ID=%02x %02x %02x %02x, page=%u, spare=%u\n",
+		id[0], id[1], id[2], id[3],
+		info.main_area_size, info.spare_area_size);
+	return 0;
+}
+
+/*
+ * Fail closed until the Denali OOB/BBM path is validated on this board.
+ * Returning "bad/unknown" prevents legacy UBI code from treating an
+ * unclassified physical block as safe data.
+ */
+int nand_block_is_bad(uint32_t block)
+{
+	(void)block;
+	return 1;
+}
+
+int nand_read_page(uint32_t block, uint32_t page, uint8_t *buf)
+{
+	if (block >= HX3_NAND_TOTAL_BLOCKS || page >= HX3_NAND_PAGES_PER_BLOCK)
+		return -1;
+	return denali_hw_read_page(block * HX3_NAND_PAGES_PER_BLOCK + page, buf);
+}
+
+/* No erase/program operation is enabled until OOB, ECC and BBM are proven. */
+int nand_erase_block(uint32_t block)
+{
+	bprintf("[NAND] REFUSE erase: HX3 Denali write path is not validated (blk=%u)\n",
+		block);
+	return -1;
+}
+
+int nand_write_page(uint32_t block, uint32_t page, const uint8_t *buf)
+{
+	(void)buf;
+	bprintf("[NAND] REFUSE program: HX3 Denali write path is not validated (blk=%u pg=%u)\n",
+		block, page);
+	return -1;
+}
+
+int hw_is_f7610m0(void)
+{
+	return 0;
+}
+
+const char *hw_get_model_name(void)
+{
+	return "HX3-4sPro / ZX279131";
+}
+
+const struct mtd_info_entry *get_mtd_table(uint32_t *count)
+{
+	if (count)
+		*count = HX3_MTD_COUNT;
+	return g_mtd_table_hx3;
+}
+
+#endif /* CONFIG_HX3_4SPRO */
 
 int nand_read_mtd_range(uint32_t mtd_idx, uint32_t offset, uint8_t *out, uint32_t len)
 {
