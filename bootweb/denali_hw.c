@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0 */
 /*
  * Minimal ZX279131 Denali indexed/PIO read backend.
+ * Compile-check workflow builds this file as an isolated AArch64 object.
  *
  * Register semantics follow the upstream Denali controller driver. This is
  * intentionally read-only at the NAND level: no erase/program operations are
