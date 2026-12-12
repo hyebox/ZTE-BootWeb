@@ -36,6 +36,14 @@ static int find_state_block(uint32_t *blk_out)
 
 int zxbw_load_state(struct zxbw_state *st)
 {
+#ifdef CONFIG_HX3_4SPRO
+	bw_memset(st, 0, sizeof(*st));
+	st->magic = ZXBW_STATE_MAGIC;
+	st->version = ZXBW_STATE_VERSION;
+	st->mode = ZXBW_MODE_OWRT;
+	return -1; /* HX3 has no validated BootWeb state partition yet. */
+#endif
+
 	static uint8_t pg[NAND_PAGE_SIZE];
 	uint32_t blk = 0;
 
@@ -66,6 +74,11 @@ int zxbw_load_state(struct zxbw_state *st)
 
 int zxbw_save_state(const struct zxbw_state *st_in)
 {
+#ifdef CONFIG_HX3_4SPRO
+	(void)st_in;
+	return -1; /* Never write legacy mtd6 state offsets on HX3. */
+#endif
+
 	static uint8_t pg[NAND_PAGE_SIZE];
 	struct zxbw_state st;
 	uint32_t blk = 0;
@@ -117,6 +130,11 @@ static int parse_hex_byte(const char *s, uint8_t *out)
 
 static int read_uboot_ethaddr(uint8_t mac[6])
 {
+#ifdef CONFIG_HX3_4SPRO
+	(void)mac;
+	return -1; /* Legacy env physical offset belongs to the F7610 layout. */
+#endif
+
 	static uint8_t env_pg[NAND_PAGE_SIZE];
 	uint32_t env_blk = MTD1_UBOOT_START_BLK + 5U; /* mtd1 + 0xA0000 */
 	uint32_t pg;
@@ -163,7 +181,7 @@ void zxbw_get_identity(uint8_t mac[6], char sn[32])
 	if (st.sn[0]) {
 		bw_strlcpy(sn, st.sn, 32);
 	} else {
-		bw_strlcpy(sn, hw_is_f7610m0() ? "ZTE-F7610M0" : "ZTE-F7610U", 32);
+		bw_strlcpy(sn, hw_get_model_name(), 32);
 	}
 }
 
@@ -399,6 +417,15 @@ static int verify_kernel_fit_header(uint32_t *kernel_bytes_out)
 void ubi_get_status(int *ubi_ready, int *fw_ok, uint32_t *bad_cnt,
 		    uint32_t *kernel_bytes, uint32_t *avg_ec)
 {
+#ifdef CONFIG_HX3_4SPRO
+	if (ubi_ready) *ubi_ready = 0;
+	if (fw_ok) *fw_ok = 0;
+	if (bad_cnt) *bad_cnt = 0;
+	if (kernel_bytes) *kernel_bytes = 0;
+	if (avg_ec) *avg_ec = 0;
+	return; /* The legacy 1612-block UBI range is not an HX3 partition. */
+#endif
+
 	if (!s_ubi_cache.valid) {
 		static uint8_t pg[NAND_PAGE_SIZE];
 		static uint32_t ec_seq[UBI_PART_NR_BLKS];
@@ -779,6 +806,11 @@ int patch_fit_fdt_large_ubi(uint8_t *fit, uint32_t fit_len)
 
 int mtd8_load_fit_to_ram(uintptr_t dst_addr, uint32_t *out_size)
 {
+#ifdef CONFIG_HX3_4SPRO
+	if (out_size) *out_size = 0;
+	return -1; /* Do not scan the legacy F7610 UBI range on HX3. */
+#endif
+
 	uint8_t *dst = (uint8_t *)dst_addr;
 	uint32_t k_vol = 0, k_lebs = 0, need_lebs, lnum;
 	uint32_t total_sz = 0, copied = 0;
@@ -1037,6 +1069,11 @@ static int is_page_all_ff(const uint8_t *pg)
 
 int ubi_rebuild_partition(char *msg_buf, size_t msg_sz)
 {
+#ifdef CONFIG_HX3_4SPRO
+	if (msg_buf && msg_sz) bsnprintf(msg_buf, msg_sz, "HX3 NAND 分区布局尚未完成验证，已禁止重建");
+	return -1;
+#endif
+
 	static uint8_t pg[NAND_PAGE_SIZE];
 	uint32_t i, good = 0, formatted = 0;
 
@@ -1227,6 +1264,11 @@ static int flash_raw_ubi_to_part(const uint8_t *ubi, size_t ubi_len,
 
 int mtd8_flash_image(const uint8_t *img, size_t img_len, char *msg_buf, size_t msg_sz)
 {
+#ifdef CONFIG_HX3_4SPRO
+	if (msg_buf && msg_sz) bsnprintf(msg_buf, msg_sz, "HX3 固件分区映射尚未验证，已禁止刷写");
+	return -1;
+#endif
+
 	int ubi_ready = 0;
 
 	ubi_get_status(&ubi_ready, NULL, NULL, NULL, NULL);
@@ -1306,6 +1348,11 @@ int validate_bootweb_uimage(const uint8_t *img, size_t img_len,
 
 int bootweb_self_update(const uint8_t *img, size_t img_len, char *msg_buf, size_t msg_sz)
 {
+#ifdef CONFIG_HX3_4SPRO
+	if (msg_buf && msg_sz) bsnprintf(msg_buf, msg_sz, "HX3 BootWeb 存储区域尚未验证，已禁止自更新");
+	return -1;
+#endif
+
 	static uint8_t pg[NAND_PAGE_SIZE];
 	static uint8_t vpg[NAND_PAGE_SIZE];
 	uint32_t ih_size = 0;
@@ -1391,6 +1438,10 @@ int bootweb_self_update(const uint8_t *img, size_t img_len, char *msg_buf, size_
 
 int uboot_env_ensure_order(void)
 {
+#ifdef CONFIG_HX3_4SPRO
+	return -1; /* Do not modify HX3 mtd1 parameter tags or U-Boot environment. */
+#endif
+
 	static uint8_t s_env_buf[NAND_BLOCK_SIZE];
 	static uint8_t s_env_new[NAND_BLOCK_SIZE];
 	static uint8_t pg[NAND_PAGE_SIZE];
