@@ -12,10 +12,14 @@ IH_COMP_NONE = 0
 
 
 def main():
-    if len(sys.argv) != 4:
-        print(f"Usage: {sys.argv[0]} <in.bin> <out.uImage> <load_addr_hex>")
+    if len(sys.argv) not in (4, 5):
+        print(f"Usage: {sys.argv[0]} <in.bin> <out.uImage> <load_addr_hex> [image_name]")
         return 1
     in_path, out_path, addr_s = sys.argv[1], sys.argv[2], sys.argv[3]
+    image_name = sys.argv[4] if len(sys.argv) == 5 else "F7610U BootWeb"
+    name = image_name.encode("ascii")
+    if len(name) > 32:
+        raise ValueError("image_name must fit the 32-byte uImage name field")
     addr = int(addr_s, 16)
     data = open(in_path, "rb").read()
     dcrc = zlib.crc32(data) & 0xFFFFFFFF
