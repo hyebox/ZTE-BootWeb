@@ -24,5 +24,6 @@ struct denali_hw_info {
 int denali_hw_probe(struct denali_hw_info *info);
 int denali_hw_read_id(uint8_t id[8]);
 int denali_hw_read_page(uint32_t page, uint8_t data[2048]);
+int denali_hw_read_bad_marker(uint32_t page, uint8_t marker[2]);
 
 #endif
