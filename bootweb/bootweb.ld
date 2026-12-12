@@ -40,4 +40,8 @@ SECTIONS
 	_stack_top = .;
 
 	_image_end = .;
+
+	/* Keep the first byte of objcopy output at _start. GNU ld may otherwise
+	 * place .note.gnu.build-id before .text.boot and shift the raw image. */
+	/DISCARD/ : { *(.note .note.*) }
 }
