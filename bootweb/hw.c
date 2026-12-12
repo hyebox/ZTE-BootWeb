@@ -819,7 +819,7 @@ const struct mtd_info_entry *get_mtd_table(uint32_t *count)
 #else /* CONFIG_HX3_4SPRO */
 
 #include "denali_hw.h"
-#include "hx3_layout.h"
+#define HX3_MTD_COUNT 14U
 
 /* HX3-4sPro physical MTD table, matching the observed /proc/mtd layout. */
 static const struct mtd_info_entry g_mtd_table_hx3[HX3_MTD_COUNT] = {
