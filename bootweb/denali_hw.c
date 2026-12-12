@@ -122,6 +122,99 @@ static void denali_addr(uint8_t address)
     denali_host_write(DENALI_MAP11_ADDR, address);
 }
 
+/* HX3: 2KiB page, four BCH4/512 steps, seven ECC bytes per step. */
+#define DENALI_OOB_BYTES          64U
+#define DENALI_ECC_STEP_BYTES     512U
+#define DENALI_ECC_STEPS          4U
+#define DENALI_ECC_BYTES_PER_STEP 7U
+#define DENALI_ECC_STRENGTH       4U
+#define DENALI_OOB_ECC_OFFSET     2U
+
+static int denali_read_oob(uint32_t page, uint8_t oob[DENALI_OOB_BYTES])
+{
+    uint32_t status = 0, i;
+
+    denali_clear_status();
+    denali_cmd(NAND_CMD_READ0);
+    denali_addr(0x00U);
+    denali_addr(0x00U);
+    denali_addr((uint8_t)page);
+    denali_addr((uint8_t)(page >> 8));
+    denali_addr((uint8_t)(page >> 16));
+    denali_cmd(NAND_CMD_READSTART);
+    if (denali_wait_status(DENALI_INTR_INT_ACT, &status) != 0)
+        return -1;
+
+    /* Column 2048 is the first OOB byte on this 2KiB-page NAND. */
+    denali_cmd(NAND_CMD_RNDOUT);
+    denali_addr(0x00U);
+    denali_addr(0x08U);
+    denali_cmd(NAND_CMD_RNDOUTSTART);
+    for (i = 0; i < DENALI_OOB_BYTES; i++)
+        oob[i] = (uint8_t)denali_host_read(DENALI_MAP11_DATA);
+    return 0;
+}
+
+static unsigned int denali_count_zero_bits(const uint8_t *buf, uint32_t len)
+{
+    uint32_t i;
+    unsigned int zeros = 0;
+
+    for (i = 0; i < len; i++) {
+        uint8_t v = (uint8_t)~buf[i];
+        v = (uint8_t)(v - ((v >> 1) & 0x55U));
+        v = (uint8_t)((v & 0x33U) + ((v >> 2) & 0x33U));
+        zeros += (unsigned int)((v + (v >> 4)) & 0x0fU);
+    }
+    return zeros;
+}
+
+/*
+ * ECC_COR_INFO.UNCOR_ERR is page-wide and does not identify the failing
+ * sector. Apply the Linux NAND erased-chunk fallback to all four sectors:
+ * count zero bits in 512 data bytes plus that sector's seven ECC bytes.
+ */
+static int denali_recover_erased_sectors(uint32_t page,
+                                         uint8_t data[DENALI_PAGE_BYTES],
+                                         uint32_t ecc_cor)
+{
+    uint8_t oob[DENALI_OOB_BYTES];
+    uint32_t step;
+    int recovered = 0;
+
+    if (denali_read_oob(page, oob) != 0) {
+        bprintf("[Denali] OOB read failed during erased-page check page=%u\\n", page);
+        return -1;
+    }
+
+    for (step = 0; step < DENALI_ECC_STEPS; step++) {
+        uint32_t ecc_off = DENALI_OOB_ECC_OFFSET +
+                           step * DENALI_ECC_BYTES_PER_STEP;
+        unsigned int flips;
+
+        flips = denali_count_zero_bits(data + step * DENALI_ECC_STEP_BYTES,
+                                       DENALI_ECC_STEP_BYTES);
+        flips += denali_count_zero_bits(oob + ecc_off,
+                                        DENALI_ECC_BYTES_PER_STEP);
+        if (flips > DENALI_ECC_STRENGTH) {
+            bprintf("[Denali] real ECC failure page=%u sector=%u "
+                    "ECC_COR_INFO=0x%02x erased_bits=%u\\n",
+                    page, step, ecc_cor & 0xffU, flips);
+            return -1;
+        }
+
+        for (uint32_t i = 0; i < DENALI_ECC_STEP_BYTES; i++)
+            data[step * DENALI_ECC_STEP_BYTES + i] = 0xffU;
+
+        if (flips) {
+            bprintf("[Denali] erased sector recovered page=%u sector=%u "
+                    "bitflips=%u\\n", page, step, flips);
+            recovered++;
+        }
+    }
+    return recovered;
+}
+
 int denali_hw_probe(struct denali_hw_info *info)
 {
     uint32_t features;
@@ -240,9 +333,15 @@ int denali_hw_read_page(uint32_t page, uint8_t data[DENALI_PAGE_BYTES])
      */
     ecc_cor = denali_reg_read(DENALI_ECC_COR_INFO0) & 0xffU;
     if (ecc_cor & DENALI_ECC_COR_INFO_UNCOR_ERR) {
-        bprintf("[Denali] uncorrectable ECC page=%u ECC_COR_INFO=0x%02x irq=0x%08x\n",
+        int recovered;
+
+        bprintf("[Denali] ECC_COR_INFO uncorrectable page=%u "
+                "ECC_COR_INFO=0x%02x irq=0x%08x; checking erased chunks\\n",
                 page, ecc_cor, ready_status | xfer_status);
-        return -2;
+        recovered = denali_recover_erased_sectors(page, data, ecc_cor);
+        if (recovered < 0)
+            return -2;
+        return 0;
     }
 
     max_errors = ecc_cor & DENALI_ECC_COR_INFO_MAX_ERRORS;
