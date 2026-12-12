@@ -43,9 +43,10 @@ exactly 0x10000000 bytes.
 | 13 | GN25L95_datas | Preserve calibration data. |
 
 The parameter-tags partition is intentionally not generally writable. Existing
-device observations show executable code and strings at some offsets inside
-mtd1, while several other inspected offsets were erased (all 0xff). The
-`TAGH0201` backup header has not yet been fully decoded into an on-flash
+device observations show ARM64 code at mtd1-relative offsets 0x10000 and
+0x20000, strings/data at 0x40000, and erased (all 0xff) contents at the
+inspected offsets 0x60000, 0x80000, 0xa0000, 0xc0000, 0xe0000, and 0x100000.
+The `TAGH0201` backup header has not yet been fully decoded into an on-flash
 record map. No boot-flag offset or checksum algorithm is confirmed.
 
 Therefore the boot-flag writer is NOT implemented. It must first identify the
