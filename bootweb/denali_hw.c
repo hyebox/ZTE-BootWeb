@@ -161,7 +161,6 @@ int denali_hw_probe(struct denali_hw_info *info)
 int denali_hw_read_id(uint8_t id[8])
 {
     uint32_t i;
-    uint32_t word;
 
     if (!id)
         return -1;
@@ -170,14 +169,9 @@ int denali_hw_read_id(uint8_t id[8])
     denali_cmd(NAND_CMD_READID);
     denali_addr(0x00U);
 
-    /* ID data is transferred through the MAP11 data cycle. */
-    for (i = 0; i < 2U; i++) {
-        word = denali_host_read(DENALI_MAP11_DATA);
-        id[i * 4U + 0U] = (uint8_t)word;
-        id[i * 4U + 1U] = (uint8_t)(word >> 8);
-        id[i * 4U + 2U] = (uint8_t)(word >> 16);
-        id[i * 4U + 3U] = (uint8_t)(word >> 24);
-    }
+    /* The NAND bus is x8: MAP11 data reads return one byte per cycle. */
+    for (i = 0; i < 8U; i++)
+        id[i] = (uint8_t)denali_host_read(DENALI_MAP11_DATA);
     return 0;
 }
 
