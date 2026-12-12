@@ -30,6 +30,9 @@
 #define DENALI_REVISION       0x370U
 #define DENALI_FEATURES       0x3f0U
 #define DENALI_INTR_STATUS0   0x410U
+#define DENALI_ECC_COR_INFO0   0x650U
+#define DENALI_ECC_COR_INFO_MAX_ERRORS 0x7fU
+#define DENALI_ECC_COR_INFO_UNCOR_ERR  (1U << 7)
 
 #define DENALI_FEATURE_ECC_MAX_ERR  (0x0fU << 2)
 #define DENALI_FEATURE_INDEX_ADDR   (1U << 11)
@@ -48,6 +51,8 @@
 
 #define NAND_CMD_READ0              0x00U
 #define NAND_CMD_READSTART          0x30U
+#define NAND_CMD_RNDOUT             0x05U
+#define NAND_CMD_RNDOUTSTART        0xe0U
 #define NAND_CMD_READID             0x90U
 
 #define DENALI_TIMEOUT_US           1000000U
@@ -178,16 +183,15 @@ int denali_hw_read_id(uint8_t id[8])
 
 int denali_hw_read_page(uint32_t page, uint8_t data[DENALI_PAGE_BYTES])
 {
-    uint32_t i, status = 0;
-    uint32_t ecc_mask;
-    uint32_t index;
+    uint32_t i, ready_status = 0, xfer_status = 0;
+    uint32_t index, ecc_cor, max_errors;
 
     if (!data || page >= 0x01000000U)
         return -1;
 
     denali_clear_status();
 
-    /* NAND READ0: two column cycles (column 0), then three row cycles. */
+    /* Match the ZX279131 Denali driver's READ0 + column/row cycle order. */
     denali_cmd(NAND_CMD_READ0);
     denali_addr(0x00U);
     denali_addr(0x00U);
@@ -196,8 +200,8 @@ int denali_hw_read_page(uint32_t page, uint8_t data[DENALI_PAGE_BYTES])
     denali_addr((uint8_t)(page >> 16));
     denali_cmd(NAND_CMD_READSTART);
 
-    if (denali_wait_status(DENALI_INTR_INT_ACT, &status) != 0) {
-        bprintf("[Denali] read-ready timeout page=%u irq=0x%08x\n", page, status);
+    if (denali_wait_status(DENALI_INTR_INT_ACT, &ready_status) != 0) {
+        bprintf("[Denali] read-ready timeout page=%u irq=0x%08x\\n", page, ready_status);
         return -1;
     }
 
@@ -210,23 +214,68 @@ int denali_hw_read_page(uint32_t page, uint8_t data[DENALI_PAGE_BYTES])
         data[i * 4U + 3U] = (uint8_t)(value >> 24);
     }
 
-    if (denali_wait_status(DENALI_INTR_PAGE_XFER_INC, &status) != 0) {
-        bprintf("[Denali] page-transfer timeout page=%u irq=0x%08x\n",
-                page, status);
+    if (denali_wait_status(DENALI_INTR_PAGE_XFER_INC, &xfer_status) != 0) {
+        bprintf("[Denali] page-transfer timeout page=%u irq=0x%08x\\n",
+                page, xfer_status);
         return -1;
     }
 
-    if (status & DENALI_INTR_ERASED_PAGE) {
+    if ((ready_status | xfer_status) & DENALI_INTR_ERASED_PAGE) {
         for (i = 0; i < DENALI_PAGE_BYTES; i++)
             data[i] = 0xffU;
         return 0;
     }
 
-    ecc_mask = DENALI_INTR_ECC_UNCOR_ERR | DENALI_INTR_ECC_ERR;
-    if (status & ecc_mask) {
-        bprintf("[Denali] ECC error page=%u irq=0x%08x\n", page, status);
+    /*
+     * ZX279131's vendor Denali front-end uses ECC_COR_INFO (bank 0) for
+     * hardware correction status. Correctable errors are already fixed by
+     * the controller; only an uncorrectable summary is fatal.
+     */
+    ecc_cor = denali_reg_read(DENALI_ECC_COR_INFO0) & 0xffU;
+    if (ecc_cor & DENALI_ECC_COR_INFO_UNCOR_ERR) {
+        bprintf("[Denali] uncorrectable ECC page=%u ECC_COR_INFO=0x%02x irq=0x%08x\\n",
+                page, ecc_cor, ready_status | xfer_status);
         return -2;
     }
 
+    max_errors = ecc_cor & DENALI_ECC_COR_INFO_MAX_ERRORS;
+    if (max_errors)
+        bprintf("[Denali] corrected page=%u max_bitflips=%u\\n", page, max_errors);
+
+    return 0;
+}
+
+/*
+ * Read the two-byte BBM area reserved by the HX3 Denali configuration
+ * (SPARE_AREA_SKIP_BYTES=2). Follow the controller driver's random-output
+ * column sequence; this routine never changes timing, ECC or write registers.
+ */
+int denali_hw_read_bad_marker(uint32_t page, uint8_t marker[2])
+{
+    uint32_t status = 0;
+
+    if (!marker || page >= 0x01000000U)
+        return -1;
+
+    denali_clear_status();
+    denali_cmd(NAND_CMD_READ0);
+    denali_addr(0x00U);
+    denali_addr(0x00U);
+    denali_addr((uint8_t)page);
+    denali_addr((uint8_t)(page >> 8));
+    denali_addr((uint8_t)(page >> 16));
+    denali_cmd(NAND_CMD_READSTART);
+
+    if (denali_wait_status(DENALI_INTR_INT_ACT, &status) != 0)
+        return -1;
+
+    /* NAND random-output at column 2048: first two OOB marker bytes. */
+    denali_cmd(NAND_CMD_RNDOUT);
+    denali_addr(0x00U);
+    denali_addr(0x08U);
+    denali_cmd(NAND_CMD_RNDOUTSTART);
+
+    marker[0] = (uint8_t)denali_host_read(DENALI_MAP11_DATA);
+    marker[1] = (uint8_t)denali_host_read(DENALI_MAP11_DATA);
     return 0;
 }
